@@ -19,7 +19,7 @@ python -m pip install -e ".[dev]"
 python -m uvicorn civiccourt.main:app --host 127.0.0.1 --port 8143
 ```
 
-Runtime dependency: published Townlight Core v0.4.0 release wheel.
+Runtime dependency: Townlight Core `townlight-core==1.3.0.dev4`.
 
 Primary endpoints:
 

@@ -30,7 +30,7 @@ python -m pip install -e ".[dev]"
 python -m uvicorn civiccourt.main:app --host 127.0.0.1 --port 8143
 ```
 
-Townlight Courts v0.1.2 is pinned to the published Townlight Core v0.4.0 release wheel.
+Townlight Courts v0.1.2 is pinned to Townlight Core `townlight-core==1.3.0.dev4`.
 
 ## API Surface
 
