@@ -2,8 +2,8 @@
 
 import os
 
-from civiccore import __version__ as CIVICCORE_VERSION
-from civiccore.auth import AuthenticatedPrincipal, authorize_bearer_roles
+from townlight_core import __version__ as CIVICCORE_VERSION
+from townlight_core.auth import AuthenticatedPrincipal, authorize_bearer_roles
 from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.responses import HTMLResponse
