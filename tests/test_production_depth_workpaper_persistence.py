@@ -15,6 +15,10 @@ def _auth_headers(token: str = "reader-token") -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
+def _staff_headers() -> dict[str, str]:
+    return {"X-CivicCourt-Staff-Key": "staff-token", "X-CivicCourt-Role": "staff"}
+
+
 def test_repository_persists_form_and_hearing_prep(tmp_path: Path) -> None:
     db_path = tmp_path / "civiccourt.db"
     db_url = f"sqlite+pysqlite:///{db_path.as_posix()}"
@@ -45,16 +49,19 @@ def test_workpaper_persistence_api_round_trip(monkeypatch, tmp_path: Path) -> No
         "CIVICCOURT_AUTH_TOKEN_ROLES",
         '{"reader-token": ["workpaper_reader"], "admin-token": ["court_clerk_admin"]}',
     )
+    monkeypatch.setenv("CIVICCOURT_STAFF_API_KEY", "staff-token")
     _dispose_workpaper_repository()
 
     created_form = client.post(
         "/api/v1/civiccourt/form-draft",
+        headers=_staff_headers(),
         json={"case_id": "MC-100", "form_type": "summons", "fields": ["name"]},
     )
     form_id = created_form.json()["form_id"]
     fetched_form = client.get(f"/api/v1/civiccourt/form-draft/{form_id}", headers=_auth_headers())
     created_prep = client.post(
         "/api/v1/civiccourt/hearing-prep",
+        headers=_staff_headers(),
         json={"case_id": "MC-100", "docket_items": ["Confirm interpreter"]},
     )
     prep_id = created_prep.json()["prep_id"]
@@ -66,6 +73,7 @@ def test_workpaper_persistence_api_round_trip(monkeypatch, tmp_path: Path) -> No
     _dispose_workpaper_repository()
     monkeypatch.delenv("CIVICCOURT_WORKPAPER_DB_URL")
     monkeypatch.delenv("CIVICCOURT_AUTH_TOKEN_ROLES")
+    monkeypatch.delenv("CIVICCOURT_STAFF_API_KEY")
 
     assert created_form.status_code == 200
     assert form_id
@@ -95,10 +103,12 @@ def test_get_form_requires_bearer_token(monkeypatch, tmp_path: Path) -> None:
     db_path = tmp_path / "civiccourt-auth.db"
     monkeypatch.setenv("CIVICCOURT_WORKPAPER_DB_URL", f"sqlite+pysqlite:///{db_path.as_posix()}")
     monkeypatch.setenv("CIVICCOURT_AUTH_TOKEN_ROLES", '{"reader-token": ["workpaper_reader"]}')
+    monkeypatch.setenv("CIVICCOURT_STAFF_API_KEY", "staff-token")
     _dispose_workpaper_repository()
 
     created_form = client.post(
         "/api/v1/civiccourt/form-draft",
+        headers=_staff_headers(),
         json={"case_id": "MC-100", "form_type": "summons", "fields": ["name"]},
     )
     form_id = created_form.json()["form_id"]
@@ -107,6 +117,7 @@ def test_get_form_requires_bearer_token(monkeypatch, tmp_path: Path) -> None:
     _dispose_workpaper_repository()
     monkeypatch.delenv("CIVICCOURT_WORKPAPER_DB_URL")
     monkeypatch.delenv("CIVICCOURT_AUTH_TOKEN_ROLES")
+    monkeypatch.delenv("CIVICCOURT_STAFF_API_KEY")
 
     assert response.status_code == 401
     detail = response.json()["detail"]

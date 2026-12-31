@@ -26,7 +26,7 @@ def test_health_reports_civiccore_pin():
     assert payload["status"] == "ok"
     assert payload["service"] == "civiccourt"
     assert payload["version"] == "0.1.2"
-    assert payload["civiccore_version"] == "1.3.0.dev4"
+    assert payload["civiccore_version"] == "1.3.0.dev6"
 
 
 def test_public_ui_contains_version_boundaries_and_dependency():
@@ -34,7 +34,7 @@ def test_public_ui_contains_version_boundaries_and_dependency():
     assert "Townlight Courts v0.1.2" in text
     assert "No court CMS replacement" in text
     assert "published foundation label under suite-wide release-recovery review" in text
-    assert "townlight-core==1.3.0.dev4" in text
+    assert "townlight-core==1.3.0.dev6" in text
 
 
 def test_api_endpoints_return_deterministic_payloads():
@@ -81,7 +81,7 @@ def test_pyproject_uses_published_civiccore_release_wheel() -> None:
     dependencies = pyproject["project"]["dependencies"]
     assert any(
         dependency
-        == "townlight-core==1.3.0.dev4"
+        == "townlight-core==1.3.0.dev6"
         for dependency in dependencies
     )
     assert pyproject["tool"]["hatch"]["metadata"]["allow-direct-references"] is True

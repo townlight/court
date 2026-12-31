@@ -3,13 +3,14 @@
 import os
 
 from townlight_core import __version__ as CIVICCORE_VERSION
-from townlight_core.auth import AuthenticatedPrincipal, authorize_bearer_roles
-from fastapi import Depends, FastAPI, HTTPException, Response
+from townlight_core.auth import AuthenticatedPrincipal, authorize_bearer_roles, staff_key_gate
+from fastapi import Depends, FastAPI, Header, HTTPException, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
 from civiccourt import __version__
+from civiccourt.agent_ready import mount_court_agent_ready
 from civiccourt.case_search import CourtRecord, search_court_records
 from civiccourt.forms import draft_court_form
 from civiccourt.hearings import build_hearing_prep_checklist
@@ -26,6 +27,16 @@ app = FastAPI(
 _workpaper_repository: CourtWorkpaperRepository | None = None
 _workpaper_db_url: str | None = None
 _workpaper_bearer = HTTPBearer(auto_error=False)
+_require_staff_key = staff_key_gate("CIVICCOURT_STAFF_API_KEY", "X-CivicCourt-Staff-Key")
+
+
+def _require_workpaper_staff(
+    role: str | None = Header(default=None, alias="X-CivicCourt-Role"),
+    staff_key: str | None = Header(default=None, alias="X-CivicCourt-Staff-Key"),
+) -> AuthenticatedPrincipal | None:
+    if _workpaper_database_url() is None:
+        return None
+    return _require_staff_key(role=role, staff_key=staff_key)
 
 
 @app.get("/favicon.ico", include_in_schema=False)
@@ -108,7 +119,10 @@ def procedure_answer(request: ProcedureQuestionRequest) -> dict[str, object]:
 
 
 @app.post("/api/v1/civiccourt/form-draft")
-def form_draft(request: FormDraftRequest) -> dict[str, object]:
+def form_draft(
+    request: FormDraftRequest,
+    _staff: AuthenticatedPrincipal | None = Depends(_require_workpaper_staff),
+) -> dict[str, object]:
     if _workpaper_database_url() is not None:
         stored = _get_workpaper_repository().create_form(
             case_id=request.case_id,
@@ -168,7 +182,10 @@ def record_search(request: CourtSearchRequest) -> dict[str, object]:
 
 
 @app.post("/api/v1/civiccourt/hearing-prep")
-def hearing_prep(request: HearingPrepRequest) -> dict[str, object]:
+def hearing_prep(
+    request: HearingPrepRequest,
+    _staff: AuthenticatedPrincipal | None = Depends(_require_workpaper_staff),
+) -> dict[str, object]:
     if _workpaper_database_url() is not None:
         stored = _get_workpaper_repository().create_hearing_prep(
             case_id=request.case_id,
@@ -252,3 +269,6 @@ def _stored_hearing_prep_response(stored: StoredHearingPrep) -> dict[str, object
         "not_scheduling": stored.not_scheduling,
         "created_at": stored.created_at.isoformat(),
     }
+
+
+mount_court_agent_ready(app)
