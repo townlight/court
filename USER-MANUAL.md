@@ -20,7 +20,7 @@ python -m pip install -e ".[dev]"
 python -m uvicorn civiccourt.main:app --host 127.0.0.1 --port 8143
 ```
 
-Runtime dependency: Townlight Core `townlight-core==1.3.0.dev6` (not on PyPI; install it from the pinned git commit first).
+Runtime dependency on unreleased `main`: Townlight Core `townlight-core==1.3.0.dev6` (not on PyPI; install it from the pinned git commit first). The released `v0.1.2` wheel was built against `civiccore==0.4.0`.
 
 Primary endpoints:
 
@@ -34,6 +34,8 @@ Primary endpoints:
 - `GET /api/v1/civiccourt/hearing-prep/{prep_id}` - persisted hearing prep retrieval when `CIVICCOURT_WORKPAPER_DB_URL` and `CIVICCOURT_AUTH_TOKEN_ROLES` are set.
 
 Persisted retrieval requires a bearer token configured through `CIVICCOURT_AUTH_TOKEN_ROLES`. Without the database variable, retrieval endpoints return actionable persistence guidance. Without the auth variable, retrieval endpoints return actionable auth guidance. On unreleased `main`, when `CIVICCOURT_WORKPAPER_DB_URL` is configured, the two persisted POST routes also require the staff key (`X-CivicCourt-Staff-Key` matching `CIVICCOURT_STAFF_API_KEY`) with `X-CivicCourt-Role: staff`; without the database variable they remain stateless and public. Released `0.1.2` does not protect these persisted writes with a staff key.
+
+Input validation on POST routes rejects NUL characters and invalid UTF-8 with `422`, limits `case_id` to 160 characters and `form_type` to 255 characters (also when no database is configured), and rejects malformed JSON (lone surrogates, `NaN`, `Infinity`) with `422`; raw invalid UTF-8 JSON bodies return `400`. Persisted retrieval IDs must be valid UUIDs; other IDs (including IDs containing NUL characters) return `404` without querying the database.
 
 ## Agent-Ready Access (Unreleased `main`)
 
@@ -53,17 +55,21 @@ Unreleased `main` adds a published discovery surface for automated assistants an
 
 ```mermaid
 flowchart LR
-  Client["Human visitor or agent client"] --> Discovery["Discovery: /robots.txt, /llms.txt, /api/v1/public/openapi.json"]
-  Client --> Public["Public routes: /, /civiccourt, procedure-answer, search"]
+  Client["Human visitor or agent client"] --> Robots["/robots.txt (exempt from public policy gate)"]
+  Client --> PolicyGate["Public policy + rate-limit gate (public routes only)"]
+  PolicyGate --> Discovery["Discovery: /llms.txt, /api/v1/public/openapi.json"]
+  PolicyGate --> Public["Public routes: /, /civiccourt, procedure-answer, search"]
   Client --> AgentAPI["Operator controls: /api/v1/agent/policy, tokens, audit"]
   Client --> MCP["MCP: /api/v1/agent/mcp (agent Bearer token)"]
+  Client --> Workpapers["Persisted workpaper routes: form-draft, hearing-prep (POST staff key when DB configured; GET bearer role)"]
   Discovery --> Policy["AgentAccessStore sidecar policy + rate limit"]
   Public --> Policy
   AgentAPI --> StaffKey["Staff key: CIVICCOURT_STAFF_API_KEY"]
   MCP --> Policy
   Public --> Court["Townlight Courts API"]
+  Workpapers --> Court
+  Workpapers --> DB["Optional workpaper DB"]
   Court --> Core["Townlight Core 1.3.0.dev6"]
-  Court --> DB["Optional workpaper DB"]
 ```
 
 ## Architecture

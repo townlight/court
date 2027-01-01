@@ -2,7 +2,7 @@
 
 # Townlight Courts Architecture
 
-Townlight Courts v0.1.2 is a deterministic FastAPI module over Townlight Core (`townlight-core==1.3.0.dev6`). It provides municipal court clerk support while explicitly avoiding case-management-system replacement and high-risk decision surfaces.
+Unreleased `main` (Townlight Courts 0.1.2) is a deterministic FastAPI module over Townlight Core (`townlight-core==1.3.0.dev6`); the released `v0.1.2` wheel was built against `civiccore==0.4.0`. It provides municipal court clerk support while explicitly avoiding case-management-system replacement and high-risk decision surfaces.
 
 ![Townlight Courts architecture](architecture-civiccourt.svg)
 
@@ -30,17 +30,20 @@ Unreleased `main` mounts the ForkCommons Agent-Ready Standard v1.0 surface at Le
 
 ```mermaid
 flowchart LR
-  Client["Incoming HTTP request"] --> PolicyGate["Public policy + rate-limit gate (public routes only)"]
-  PolicyGate --> Discovery["Discovery: /robots.txt, /llms.txt, /api/v1/public/openapi.json"]
+  Client["Incoming HTTP request"] --> Robots["/robots.txt (exempt from public policy gate)"]
+  Client --> PolicyGate["Public policy + rate-limit gate (public routes only)"]
+  PolicyGate --> Discovery["Discovery: /llms.txt, /api/v1/public/openapi.json"]
   PolicyGate --> Public["Public routes: /, /civiccourt, procedure-answer, search"]
   Client --> AgentAPI["Operator controls: /api/v1/agent/policy, tokens, audit"]
   Client --> MCP["MCP: /api/v1/agent/mcp (agent Bearer token)"]
+  Client --> Workpapers["Persisted workpaper routes: form-draft, hearing-prep (POST staff key when DB configured; GET bearer role)"]
   AgentAPI --> StaffKey["Staff key: CIVICCOURT_STAFF_API_KEY, X-CivicCourt-Role: staff"]
   AgentAPI --> Store["AgentAccessStore sidecar (civiccourt.json)"]
   MCP --> Store
   Public --> Court["Townlight Courts API"]
+  Workpapers --> Court
+  Workpapers --> DB["Optional workpaper DB"]
   Court --> Core["Townlight Core 1.3.0.dev6"]
-  Court --> DB["Optional workpaper DB"]
 ```
 
 - Discovery: `/robots.txt`, `/llms.txt`, `/api/v1/public/openapi.json`.
