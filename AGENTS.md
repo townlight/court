@@ -2,9 +2,11 @@
 
 # Townlight Courts Agent Notes
 
-Do not implement court case management, e-filing, warrant issuance, judicial decisions, legal advice, sealed-record exposure, juvenile-record exposure, live LLM calls, or court CMS connectors in v0.1.1.
+Do not implement court case management, e-filing, warrant issuance, judicial decisions, legal advice, sealed-record exposure, juvenile-record exposure, live LLM calls, or court CMS connectors in v0.1.2.
 
-Use `townlight-core==1.3.0.dev4` and do not import from Townlight Core placeholder packages.
+Use `townlight-core==1.3.0.dev6` and do not import from Townlight Core placeholder packages.
+
+Agent-Ready wiring lives in `civiccourt/agent_ready.py` (mounted at the end of `civiccourt/main.py`). Keep `install-manifest.json`, `docs/AGENT-API.md`, and the generated `docs/llms.txt` in sync with the runtime routes, policy environment variables (`CIVICCOURT_*`), and staff-key gates. Persisted form-draft and hearing-prep POST routes keep the conditional staff-key dependency (`CIVICCOURT_STAFF_API_KEY`, `X-CivicCourt-Staff-Key`, `X-CivicCourt-Role: staff`) when `CIVICCOURT_WORKPAPER_DB_URL` is configured; GET routes keep bearer-role auth via `CIVICCOURT_AUTH_TOKEN_ROLES`. Agent Bearer tokens must stay blocked on the persisted workpaper routes, operator controls, and API docs.
 
 ## CHECK TESTS TWICE RULE (Scott, Dec 10 2026) - every project, every agent, every time
 

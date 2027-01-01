@@ -24,8 +24,12 @@
   <p>Townlight Courts v0.1.2 is a published foundation label under suite-wide release-recovery review. It helps municipal court clerks answer procedure questions with citations, draft forms, persist optional local workpapers, protect persisted retrieval with bearer roles, search public sample records, and prepare hearing checklists.</p>
   <section class="grid">
     <article class="card"><h2>For Clerks</h2><p>Draft procedure answers, forms, and hearing prep checklists that a clerk verifies before use.</p></article>
-    <article class="card"><h2>For IT</h2><p>FastAPI runtime pinned to Townlight Core <code>townlight-core==1.3.0.dev4</code>, optional persistence with <code>CIVICCOURT_WORKPAPER_DB_URL</code>, retrieval auth via <code>CIVICCOURT_AUTH_TOKEN_ROLES</code>, deterministic tests, and no court CMS writes.</p></article>
-    <article class="card"><h2>For Safety</h2><p>Restricted records are hidden in the sample search contract, persisted retrieval needs allowed bearer roles, and sealed or juvenile matters are not exposed.</p></article>
+    <article class="card"><h2>For IT</h2><p>FastAPI runtime pinned to Townlight Core <code>townlight-core==1.3.0.dev6</code>, optional persistence with <code>CIVICCOURT_WORKPAPER_DB_URL</code>, retrieval auth via <code>CIVICCOURT_AUTH_TOKEN_ROLES</code>, staff-key POST protection via <code>CIVICCOURT_STAFF_API_KEY</code> (unreleased <code>main</code> only; released <code>0.1.2</code> does not protect these writes), deterministic tests, and no court CMS writes.</p></article>
+    <article class="card"><h2>For Safety</h2><p>Restricted records are hidden in the sample search contract, persisted retrieval needs allowed bearer roles, persisted POST routes need the staff key when the database is configured (unreleased <code>main</code> only; released <code>0.1.2</code> does not protect these writes), and sealed or juvenile matters are not exposed.</p></article>
+  </section>
+  <section class="card" style="margin-top:24px">
+    <h2>Agent-Ready Standard v1.0 (Unreleased <code>main</code>)</h2>
+    <p>Unreleased <code>main</code> adds Level 3 Agent-Ready discovery (<code>/robots.txt</code>, <code>/llms.txt</code>, <code>/api/v1/public/openapi.json</code>), operator-managed public policy and rate limits, scoped delegated <code>tl_agent_...</code> Bearer tokens against <code>POST /api/v1/agent/mcp</code> (default off), and an audit log. Operator controls are API-only on unreleased <code>main</code> and require the <code>X-CivicCourt-Staff-Key</code> staff key (<code>CIVICCOURT_STAFF_API_KEY</code>) with <code>X-CivicCourt-Role: staff</code>. Released <code>0.1.2</code> packages are Level 0. See <a href="AGENT-API.md">docs/AGENT-API.md</a> and <a href="llms.txt">docs/llms.txt</a>.</p>
   </section>
   <section class="card" style="margin-top:24px">
     <h2>Architecture</h2>
@@ -36,7 +40,7 @@
     <p>Townlight Courts v0.1.2 does not replace court case management, issue warrants, file documents, decide cases, provide legal advice, call live LLMs, or integrate with court CMS systems.</p>
   </section>
   <p>Recovery evidence: <a href="release-recovery-status.md">read the release-recovery status</a>.</p>
-  <p>Repository: <a href="https://github.com/townlight/court">github.com/CivicSuite/civiccourt</a></p>
+  <p>Repository: <a href="https://github.com/townlight/court">github.com/townlight/court</a></p>
 </main>
 </body>
 </html>
