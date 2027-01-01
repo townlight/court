@@ -21,7 +21,7 @@ flowchart LR
 - Court form draft scaffolds for clerk review.
 - Restricted-record-aware sample search.
 - Hearing preparation checklists.
-- Optional SQLAlchemy-backed form and hearing-prep workpaper persistence (`CIVICCOURT_WORKPAPER_DB_URL`), bearer-role retrieval auth (`CIVICCOURT_AUTH_TOKEN_ROLES`), and staff-key protection for persisted POST routes when the database is configured (`CIVICCOURT_STAFF_API_KEY`).
+- Optional SQLAlchemy-backed form and hearing-prep workpaper persistence (`CIVICCOURT_WORKPAPER_DB_URL`), bearer-role retrieval auth (`CIVICCOURT_AUTH_TOKEN_ROLES`), and staff-key protection for persisted POST routes when the database is configured (`CIVICCOURT_STAFF_API_KEY`, unreleased `main` only; released `0.1.2` does not protect these writes).
 - Public sample UI and release gates.
 
 ## Agent-Ready Standard v1.0 (Unreleased `main`)
@@ -29,14 +29,18 @@ flowchart LR
 Unreleased `main` mounts the ForkCommons Agent-Ready Standard v1.0 surface at Level 3 (released `0.1.2` packages are Level 0):
 
 ```mermaid
-flowchart TD
-  Request["Incoming HTTP request"] --> HumanGate["Human-only gate: block tl_agent_ tokens on non-public routes"]
-  HumanGate --> PolicyGate["Public policy + rate-limit gate"]
-  PolicyGate --> Discovery["/robots.txt, /llms.txt, /api/v1/public/openapi.json"]
+flowchart LR
+  Client["Incoming HTTP request"] --> PolicyGate["Public policy + rate-limit gate (public routes only)"]
+  PolicyGate --> Discovery["Discovery: /robots.txt, /llms.txt, /api/v1/public/openapi.json"]
   PolicyGate --> Public["Public routes: /, /civiccourt, procedure-answer, search"]
-  PolicyGate --> AgentRoutes["/api/v1/agent/policy, /tokens, /audit, /mcp"]
-  AgentRoutes --> Store["AgentAccessStore sidecar (civiccourt.json)"]
-  AgentRoutes --> StaffKey["Staff key: CIVICCOURT_STAFF_API_KEY, X-CivicCourt-Role: staff"]
+  Client --> AgentAPI["Operator controls: /api/v1/agent/policy, tokens, audit"]
+  Client --> MCP["MCP: /api/v1/agent/mcp (agent Bearer token)"]
+  AgentAPI --> StaffKey["Staff key: CIVICCOURT_STAFF_API_KEY, X-CivicCourt-Role: staff"]
+  AgentAPI --> Store["AgentAccessStore sidecar (civiccourt.json)"]
+  MCP --> Store
+  Public --> Court["Townlight Courts API"]
+  Court --> Core["Townlight Core 1.3.0.dev6"]
+  Court --> DB["Optional workpaper DB"]
 ```
 
 - Discovery: `/robots.txt`, `/llms.txt`, `/api/v1/public/openapi.json`.

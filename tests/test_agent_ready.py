@@ -1034,3 +1034,79 @@ def test_broken_utf8_text_returns_422_on_post_routes() -> None:
             headers={"Content-Type": "application/json"},
         )
         assert response.status_code == 422, (path, response.text)
+
+
+def test_malformed_json_and_non_finite_numbers_return_422() -> None:
+    client = _client("198.51.100.91")
+    path = "/api/v1/civiccourt/procedure-answer"
+    bodies = (
+        b'{"\\ud800": 1}',
+        b'{"question": NaN}',
+        b'{"question": Infinity}',
+        b'{"question": -Infinity}',
+        b"\xff\xfe",
+    )
+    for body in bodies:
+        response = client.post(
+            path,
+            content=body,
+            headers={"Content-Type": "application/json"},
+        )
+        assert response.status_code == 422, (body, response.text)
+
+
+def test_invalid_utf8_bytes_with_text_plain_return_422() -> None:
+    client = _client("198.51.100.92")
+    response = client.post(
+        "/api/v1/civiccourt/procedure-answer",
+        content=b"\xff\xfe",
+        headers={"Content-Type": "text/plain"},
+    )
+    assert response.status_code == 422, response.text
+
+
+def test_nul_character_returns_422_on_post_routes() -> None:
+    client = _client("198.51.100.93")
+    payloads = {
+        "/api/v1/civiccourt/procedure-answer": {"question": "abc\x00def"},
+        "/api/v1/civiccourt/search": {"query": "abc\x00def"},
+        "/api/v1/civiccourt/form-draft": {
+            "case_id": "MC\x00100",
+            "form_type": "summons",
+            "fields": ["name"],
+        },
+        "/api/v1/civiccourt/hearing-prep": {
+            "case_id": "MC-100",
+            "docket_items": ["Confirm\x00interpreter"],
+        },
+    }
+    for path, payload in payloads.items():
+        response = client.post(path, json=payload)
+        assert response.status_code == 422, (path, response.text)
+
+
+def test_field_length_limits_return_422() -> None:
+    client = _client("198.51.100.94")
+    too_long_case_id = client.post(
+        "/api/v1/civiccourt/form-draft",
+        json={"case_id": "C" * 161, "form_type": "summons", "fields": ["name"]},
+    )
+    assert too_long_case_id.status_code == 422, too_long_case_id.text
+
+    too_long_form_type = client.post(
+        "/api/v1/civiccourt/form-draft",
+        json={"case_id": "MC-100", "form_type": "F" * 256, "fields": ["name"]},
+    )
+    assert too_long_form_type.status_code == 422, too_long_form_type.text
+
+    too_long_hearing_case_id = client.post(
+        "/api/v1/civiccourt/hearing-prep",
+        json={"case_id": "C" * 161, "docket_items": ["Confirm interpreter"]},
+    )
+    assert too_long_hearing_case_id.status_code == 422, too_long_hearing_case_id.text
+
+    at_limit = client.post(
+        "/api/v1/civiccourt/form-draft",
+        json={"case_id": "C" * 160, "form_type": "F" * 255, "fields": ["name"]},
+    )
+    assert at_limit.status_code == 200, at_limit.text

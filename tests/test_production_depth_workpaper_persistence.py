@@ -2,8 +2,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+import sqlalchemy as sa
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import SQLAlchemyError
 
+import civiccourt.main as court_main
 from civiccourt.main import app, _dispose_workpaper_repository
 from civiccourt.persistence import CourtWorkpaperRepository
 
@@ -264,3 +268,146 @@ def test_bad_workpaper_db_url_returns_actionable_503(monkeypatch) -> None:
         detail = response.json()["detail"]
         assert detail["message"] == "Townlight Courts workpaper persistence is unavailable."
         assert "CIVICCOURT_WORKPAPER_DB_URL" in detail["fix"]
+
+
+def test_repository_rejects_empty_db_url() -> None:
+    for empty in ("", "   "):
+        with pytest.raises(ValueError, match="must not be empty"):
+            CourtWorkpaperRepository(db_url=empty)
+
+
+def test_dropped_table_returns_actionable_503(monkeypatch, tmp_path: Path) -> None:
+    db_path = tmp_path / "civiccourt-dropped.db"
+    db_url = f"sqlite+pysqlite:///{db_path.as_posix()}"
+    monkeypatch.setenv("CIVICCOURT_WORKPAPER_DB_URL", db_url)
+    monkeypatch.setenv("CIVICCOURT_AUTH_TOKEN_ROLES", '{"reader-token": ["workpaper_reader"]}')
+    monkeypatch.setenv("CIVICCOURT_STAFF_API_KEY", "staff-token")
+    _dispose_workpaper_repository()
+
+    try:
+        created_form = client.post(
+            "/api/v1/civiccourt/form-draft",
+            headers=_staff_headers(),
+            json={"case_id": "MC-100", "form_type": "summons", "fields": ["name"]},
+        )
+        assert created_form.status_code == 200, created_form.text
+        created_prep = client.post(
+            "/api/v1/civiccourt/hearing-prep",
+            headers=_staff_headers(),
+            json={"case_id": "MC-100", "docket_items": ["Confirm interpreter"]},
+        )
+        assert created_prep.status_code == 200, created_prep.text
+
+        engine = sa.create_engine(db_url)
+        try:
+            with engine.begin() as connection:
+                connection.execute(sa.text("DROP TABLE court_form_records"))
+                connection.execute(sa.text("DROP TABLE hearing_prep_records"))
+        finally:
+            engine.dispose()
+
+        responses = (
+            client.post(
+                "/api/v1/civiccourt/form-draft",
+                headers=_staff_headers(),
+                json={"case_id": "MC-100", "form_type": "summons", "fields": ["name"]},
+            ),
+            client.get("/api/v1/civiccourt/form-draft/example", headers=_auth_headers()),
+            client.post(
+                "/api/v1/civiccourt/hearing-prep",
+                headers=_staff_headers(),
+                json={"case_id": "MC-100", "docket_items": ["Confirm interpreter"]},
+            ),
+            client.get("/api/v1/civiccourt/hearing-prep/example", headers=_auth_headers()),
+        )
+        for response in responses:
+            assert response.status_code == 503, response.text
+            detail = response.json()["detail"]
+            assert detail["message"] == "Townlight Courts workpaper persistence is unavailable."
+            assert "CIVICCOURT_WORKPAPER_DB_URL" in detail["fix"]
+    finally:
+        _dispose_workpaper_repository()
+        monkeypatch.delenv("CIVICCOURT_WORKPAPER_DB_URL")
+        monkeypatch.delenv("CIVICCOURT_AUTH_TOKEN_ROLES")
+        monkeypatch.delenv("CIVICCOURT_STAFF_API_KEY")
+        if db_path.exists():
+            db_path.unlink()
+
+
+class _FailingRepository:
+    def __init__(self, exc: Exception) -> None:
+        self._exc = exc
+
+    def create_form(self, **kwargs):
+        raise self._exc
+
+    def get_form(self, form_id: str):
+        raise self._exc
+
+    def create_hearing_prep(self, **kwargs):
+        raise self._exc
+
+    def get_hearing_prep(self, prep_id: str):
+        raise self._exc
+
+
+@pytest.mark.parametrize("exc", [SQLAlchemyError("boom"), OSError("boom")])
+def test_all_persisted_routes_return_503_when_repository_raises(monkeypatch, exc: Exception) -> None:
+    monkeypatch.setenv("CIVICCOURT_WORKPAPER_DB_URL", "sqlite+pysqlite:///:memory:")
+    monkeypatch.setenv("CIVICCOURT_AUTH_TOKEN_ROLES", '{"reader-token": ["workpaper_reader"]}')
+    monkeypatch.setenv("CIVICCOURT_STAFF_API_KEY", "staff-token")
+    _dispose_workpaper_repository()
+    monkeypatch.setattr(court_main, "_get_workpaper_repository", lambda: _FailingRepository(exc))
+
+    try:
+        responses = (
+            client.post(
+                "/api/v1/civiccourt/form-draft",
+                headers=_staff_headers(),
+                json={"case_id": "MC-100", "form_type": "summons", "fields": ["name"]},
+            ),
+            client.get("/api/v1/civiccourt/form-draft/example", headers=_auth_headers()),
+            client.post(
+                "/api/v1/civiccourt/hearing-prep",
+                headers=_staff_headers(),
+                json={"case_id": "MC-100", "docket_items": ["Confirm interpreter"]},
+            ),
+            client.get("/api/v1/civiccourt/hearing-prep/example", headers=_auth_headers()),
+        )
+    finally:
+        _dispose_workpaper_repository()
+        monkeypatch.delenv("CIVICCOURT_WORKPAPER_DB_URL")
+        monkeypatch.delenv("CIVICCOURT_AUTH_TOKEN_ROLES")
+        monkeypatch.delenv("CIVICCOURT_STAFF_API_KEY")
+
+    for response in responses:
+        assert response.status_code == 503, response.text
+        detail = response.json()["detail"]
+        assert detail["message"] == "Townlight Courts workpaper persistence is unavailable."
+        assert "CIVICCOURT_WORKPAPER_DB_URL" in detail["fix"]
+
+
+def test_repository_constructor_import_error_returns_503(monkeypatch) -> None:
+    monkeypatch.setenv("CIVICCOURT_WORKPAPER_DB_URL", "sqlite+pysqlite:///:memory:")
+    monkeypatch.setenv("CIVICCOURT_STAFF_API_KEY", "staff-token")
+    _dispose_workpaper_repository()
+
+    def _raise_import_error(*args, **kwargs):
+        raise ImportError("database driver is unavailable")
+
+    monkeypatch.setattr(court_main, "CourtWorkpaperRepository", _raise_import_error)
+    try:
+        response = client.post(
+            "/api/v1/civiccourt/form-draft",
+            headers=_staff_headers(),
+            json={"case_id": "MC-100", "form_type": "summons", "fields": ["name"]},
+        )
+    finally:
+        _dispose_workpaper_repository()
+        monkeypatch.delenv("CIVICCOURT_WORKPAPER_DB_URL")
+        monkeypatch.delenv("CIVICCOURT_STAFF_API_KEY")
+
+    assert response.status_code == 503, response.text
+    detail = response.json()["detail"]
+    assert detail["message"] == "Townlight Courts workpaper persistence is unavailable."
+    assert "CIVICCOURT_WORKPAPER_DB_URL" in detail["fix"]

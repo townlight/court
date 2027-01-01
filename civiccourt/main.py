@@ -1,5 +1,6 @@
 """FastAPI runtime foundation for Townlight Courts."""
 
+import math
 import os
 from typing import Annotated, Any
 
@@ -11,7 +12,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.responses import HTMLResponse, JSONResponse
-from pydantic import AfterValidator, BaseModel
+from pydantic import AfterValidator, BaseModel, Field
 
 from civiccourt import __version__
 from civiccourt.agent_ready import mount_court_agent_ready
@@ -69,10 +70,15 @@ def _sanitize_for_json(value: Any) -> Any:
         return value.encode("utf-8", errors="replace").decode("utf-8")
     if isinstance(value, bytes):
         return value.decode("utf-8", errors="replace")
+    if isinstance(value, float) and not math.isfinite(value):
+        return str(value)
     if isinstance(value, list):
         return [_sanitize_for_json(item) for item in value]
     if isinstance(value, dict):
-        return {key: _sanitize_for_json(item) for key, item in value.items()}
+        return {
+            _sanitize_for_json(key) if isinstance(key, (str, bytes)) else key: _sanitize_for_json(item)
+            for key, item in value.items()
+        }
     return value
 
 
@@ -86,7 +92,27 @@ async def _validation_error_handler(
     )
 
 
+@app.exception_handler(UnicodeDecodeError)
+async def _unicode_decode_error_handler(
+    request: Request, exc: UnicodeDecodeError
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=422,
+        content={
+            "detail": [
+                {
+                    "type": "string_encoding",
+                    "loc": ["body"],
+                    "msg": "Request body must be valid UTF-8.",
+                }
+            ]
+        },
+    )
+
+
 def _require_utf8(value: str) -> str:
+    if "\x00" in value:
+        raise ValueError("Text must not contain NUL characters.")
     try:
         value.encode("utf-8")
     except UnicodeEncodeError as exc:
@@ -95,6 +121,8 @@ def _require_utf8(value: str) -> str:
 
 
 Utf8Text = Annotated[str, AfterValidator(_require_utf8)]
+CaseIdText = Annotated[Utf8Text, Field(max_length=160)]
+FormTypeText = Annotated[Utf8Text, Field(max_length=255)]
 
 
 class ProcedureQuestionRequest(BaseModel):
@@ -102,8 +130,8 @@ class ProcedureQuestionRequest(BaseModel):
 
 
 class FormDraftRequest(BaseModel):
-    case_id: Utf8Text
-    form_type: Utf8Text
+    case_id: CaseIdText
+    form_type: FormTypeText
     fields: list[Utf8Text]
 
 
@@ -112,7 +140,7 @@ class CourtSearchRequest(BaseModel):
 
 
 class HearingPrepRequest(BaseModel):
-    case_id: Utf8Text
+    case_id: CaseIdText
     docket_items: list[Utf8Text]
 
 
