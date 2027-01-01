@@ -3,6 +3,7 @@
 import math
 import os
 from typing import Annotated, Any
+from uuid import UUID
 
 from townlight_core import __version__ as CIVICCORE_VERSION
 from townlight_core.auth import AuthenticatedPrincipal, authorize_bearer_roles, staff_key_gate
@@ -86,28 +87,20 @@ def _sanitize_for_json(value: Any) -> Any:
 async def _validation_error_handler(
     request: Request, exc: RequestValidationError
 ) -> JSONResponse:
-    return JSONResponse(
-        status_code=422,
-        content={"detail": _sanitize_for_json(jsonable_encoder(exc.errors()))},
-    )
-
-
-@app.exception_handler(UnicodeDecodeError)
-async def _unicode_decode_error_handler(
-    request: Request, exc: UnicodeDecodeError
-) -> JSONResponse:
-    return JSONResponse(
-        status_code=422,
-        content={
-            "detail": [
-                {
-                    "type": "string_encoding",
-                    "loc": ["body"],
-                    "msg": "Request body must be valid UTF-8.",
-                }
-            ]
-        },
-    )
+    errors = exc.errors()
+    try:
+        detail = _sanitize_for_json(
+            jsonable_encoder(errors, custom_encoder={bytes: lambda b: b.decode("utf-8", "replace")})
+        )
+    except RecursionError:
+        trimmed = [
+            {key: value for key, value in error.items() if key != "input"}
+            for error in errors
+        ]
+        detail = _sanitize_for_json(
+            jsonable_encoder(trimmed, custom_encoder={bytes: lambda b: b.decode("utf-8", "replace")})
+        )
+    return JSONResponse(status_code=422, content={"detail": detail})
 
 
 def _require_utf8(value: str) -> str:
@@ -121,8 +114,8 @@ def _require_utf8(value: str) -> str:
 
 
 Utf8Text = Annotated[str, AfterValidator(_require_utf8)]
-CaseIdText = Annotated[Utf8Text, Field(max_length=160)]
-FormTypeText = Annotated[Utf8Text, Field(max_length=255)]
+CaseIdText = Annotated[str, Field(max_length=160), AfterValidator(_require_utf8)]
+FormTypeText = Annotated[str, Field(max_length=255), AfterValidator(_require_utf8)]
 
 
 class ProcedureQuestionRequest(BaseModel):
@@ -230,6 +223,14 @@ def get_form_draft(
                 "fix": "Set CIVICCOURT_WORKPAPER_DB_URL to retrieve persisted court form draft records.",
             },
         )
+    if not _is_valid_workpaper_id(form_id):
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "message": "Court form draft record not found.",
+                "fix": "Use a form_id returned by POST /api/v1/civiccourt/form-draft.",
+            },
+        )
     try:
         stored = _get_workpaper_repository().get_form(form_id)
     except (SQLAlchemyError, OSError) as exc:
@@ -284,6 +285,14 @@ def get_hearing_prep(
                 "fix": "Set CIVICCOURT_WORKPAPER_DB_URL to retrieve persisted hearing prep records.",
             },
         )
+    if not _is_valid_workpaper_id(prep_id):
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "message": "Hearing prep record not found.",
+                "fix": "Use a prep_id returned by POST /api/v1/civiccourt/hearing-prep.",
+            },
+        )
     try:
         stored = _get_workpaper_repository().get_hearing_prep(prep_id)
     except (SQLAlchemyError, OSError) as exc:
@@ -301,6 +310,14 @@ def get_hearing_prep(
 
 def _workpaper_database_url() -> str | None:
     return os.environ.get("CIVICCOURT_WORKPAPER_DB_URL", "").strip() or None
+
+
+def _is_valid_workpaper_id(value: str) -> bool:
+    try:
+        UUID(value)
+    except (AttributeError, TypeError, ValueError):
+        return False
+    return True
 
 
 def _workpaper_unavailable_503() -> HTTPException:

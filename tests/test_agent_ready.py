@@ -1053,6 +1053,57 @@ def test_malformed_json_and_non_finite_numbers_return_422() -> None:
             headers={"Content-Type": "application/json"},
         )
         assert response.status_code == 422, (body, response.text)
+    raw_invalid_utf8 = client.post(
+        path,
+        content=b'{"question":"\xff"}',
+        headers={"Content-Type": "application/json"},
+    )
+    assert raw_invalid_utf8.status_code == 400, raw_invalid_utf8.text
+
+
+def test_deeply_nested_json_returns_422_without_input() -> None:
+    client = _client("198.51.100.95")
+    path = "/api/v1/civiccourt/procedure-answer"
+    for depth in (1100, 1500, 3000):
+        body = b"[" * depth + b"]" * depth
+        response = client.post(path, content=body, headers={"Content-Type": "application/json"})
+        assert response.status_code in (400, 422), (
+            depth,
+            response.status_code,
+            response.text[:200],
+        )
+        assert "input" not in response.text, (depth, response.text[:200])
+        if response.status_code == 422:
+            detail = response.json()["detail"]
+            assert detail, depth
+            assert all("input" not in error for error in detail), (depth, detail[:2])
+
+
+def test_validation_error_handler_handles_very_deep_input_directly() -> None:
+    import asyncio
+
+    from fastapi import Request
+    from fastapi.exceptions import RequestValidationError
+
+    from civiccourt.main import _validation_error_handler
+
+    deep: list[Any] = []
+    current = deep
+    for _ in range(5000):
+        child: list[Any] = []
+        current.append(child)
+        current = child
+
+    exc = RequestValidationError(
+        [{"type": "value_error", "loc": ("body",), "msg": "bad", "input": deep}]
+    )
+    request = Request({"type": "http", "method": "POST", "path": "/", "headers": []})
+    response = asyncio.run(_validation_error_handler(request, exc))
+    assert response.status_code == 422
+    payload = json.loads(response.body)
+    detail = payload["detail"]
+    assert detail
+    assert all("input" not in error for error in detail)
 
 
 def test_invalid_utf8_bytes_with_text_plain_return_422() -> None:
@@ -1092,12 +1143,14 @@ def test_field_length_limits_return_422() -> None:
         json={"case_id": "C" * 161, "form_type": "summons", "fields": ["name"]},
     )
     assert too_long_case_id.status_code == 422, too_long_case_id.text
+    assert "at most 160 characters" in too_long_case_id.json()["detail"][0]["msg"], too_long_case_id.text
 
     too_long_form_type = client.post(
         "/api/v1/civiccourt/form-draft",
         json={"case_id": "MC-100", "form_type": "F" * 256, "fields": ["name"]},
     )
     assert too_long_form_type.status_code == 422, too_long_form_type.text
+    assert "at most 255 characters" in too_long_form_type.json()["detail"][0]["msg"], too_long_form_type.text
 
     too_long_hearing_case_id = client.post(
         "/api/v1/civiccourt/hearing-prep",

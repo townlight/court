@@ -15,7 +15,10 @@ License note: versions already released keep the license they shipped with (AGPL
 
 - Bumped the Townlight Core pin to `townlight-core==1.3.0.dev6` and raised the FastAPI lower bound to `fastapi>=0.135.0,<1.0.0`.
 - Hardened Agent-Ready middleware to strip odd `root_path` values literally and enforce the public OFF switch and rate limit on every public agent route, including newline-suffixed `root_path` values.
-- Treated an empty `CIVICCOURT_WORKPAPER_DB_URL` as unset, returned actionable `503` responses for unreachable persistence, and rejected invalid UTF-8 text with `422` on POST routes.
+- Treated an empty `CIVICCOURT_WORKPAPER_DB_URL` as unset, returned actionable `503` responses for unreachable persistence (including malformed database URLs such as an invalid port), and rejected invalid UTF-8 text with `400` or `422` on POST routes.
+- Rejected NUL characters in POST text fields with `422`, rejected malformed JSON (lone surrogates, `NaN`, `Infinity`, `-Infinity`) with `422`, and limited `case_id` to 160 characters and `form_type` to 255 characters (also when no database is configured), with standard "String should have at most ... characters" validation messages.
+- Removed the app-wide `UnicodeDecodeError` exception handler so server-side decoding faults are no longer reported as client `422` validation errors; validation errors now encode raw bytes safely.
+- Returned `404` for persisted workpaper retrieval IDs that are not valid UUIDs (including IDs containing NUL characters) instead of passing them to the database, and returned `422` without echoing the `input` value for deeply nested JSON validation errors (`400` for JSON nested beyond the parser limit).
 - Documented the source install with the pinned Townlight Core git commit first, and clarified that staff-key protection for persisted POST routes is on unreleased `main` only (released `0.1.2` does not protect those writes).
 - Updated README, user manual, architecture, landing page, public UI, and CI for the Agent-Ready surface, pinned GitHub Actions, and the current Windows 1.13.0.3 suite boundary.
 - Replaced the unresolved `civiccore==0.4.0` package dependency with the published CivicCore v0.4.0 release wheel so fresh installs do not rely on a hidden CI preinstall step.

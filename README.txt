@@ -29,7 +29,7 @@ Install
     python -m pip install -e ".[dev]"
     python -m uvicorn civiccourt.main:app --host 127.0.0.1 --port 8143
 
-Townlight Courts v0.1.2 is pinned to Townlight Core townlight-core==1.3.0.dev6. Townlight Core is not on PyPI, so install it from the pinned git commit first.
+Unreleased main is pinned to Townlight Core townlight-core==1.3.0.dev6; the released v0.1.2 wheel was built against civiccore==0.4.0. Townlight Core is not on PyPI, so install it from the pinned git commit first.
 
 API Surface
 

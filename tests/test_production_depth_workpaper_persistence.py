@@ -136,7 +136,10 @@ def test_get_hearing_prep_missing_id_returns_actionable_404(monkeypatch, tmp_pat
     monkeypatch.setenv("CIVICCOURT_AUTH_TOKEN_ROLES", '{"reader-token": ["workpaper_reader"]}')
     _dispose_workpaper_repository()
 
-    response = client.get("/api/v1/civiccourt/hearing-prep/missing", headers=_auth_headers())
+    response = client.get(
+        "/api/v1/civiccourt/hearing-prep/00000000-0000-0000-0000-000000000000",
+        headers=_auth_headers(),
+    )
 
     _dispose_workpaper_repository()
     monkeypatch.delenv("CIVICCOURT_WORKPAPER_DB_URL")
@@ -146,7 +149,8 @@ def test_get_hearing_prep_missing_id_returns_actionable_404(monkeypatch, tmp_pat
     detail = response.json()["detail"]
     assert detail["message"] == "Hearing prep record not found."
     assert "POST /api/v1/civiccourt/hearing-prep" in detail["fix"]
-    db_path.unlink()
+    if db_path.exists():
+        db_path.unlink()
 
 
 def test_get_hearing_prep_requires_bearer_token_and_allowed_role(monkeypatch, tmp_path: Path) -> None:
@@ -254,7 +258,7 @@ def test_bad_workpaper_db_url_returns_actionable_503(monkeypatch) -> None:
             json={"case_id": "MC-100", "form_type": "summons", "fields": ["name"]},
         )
         get_response = client.get(
-            "/api/v1/civiccourt/hearing-prep/example",
+            "/api/v1/civiccourt/hearing-prep/00000000-0000-0000-0000-000000000000",
             headers=_auth_headers(),
         )
     finally:
@@ -268,6 +272,63 @@ def test_bad_workpaper_db_url_returns_actionable_503(monkeypatch) -> None:
         detail = response.json()["detail"]
         assert detail["message"] == "Townlight Courts workpaper persistence is unavailable."
         assert "CIVICCOURT_WORKPAPER_DB_URL" in detail["fix"]
+
+
+def test_bad_workpaper_db_url_port_returns_actionable_503(monkeypatch) -> None:
+    monkeypatch.setenv("CIVICCOURT_WORKPAPER_DB_URL", "postgresql://u:p@localhost:abc/db")
+    monkeypatch.setenv("CIVICCOURT_STAFF_API_KEY", "staff-token")
+    monkeypatch.setenv("CIVICCOURT_AUTH_TOKEN_ROLES", '{"reader-token": ["workpaper_reader"]}')
+    _dispose_workpaper_repository()
+
+    try:
+        post_response = client.post(
+            "/api/v1/civiccourt/form-draft",
+            headers=_staff_headers(),
+            json={"case_id": "MC-100", "form_type": "summons", "fields": ["name"]},
+        )
+        get_response = client.get(
+            "/api/v1/civiccourt/form-draft/00000000-0000-0000-0000-000000000000",
+            headers=_auth_headers(),
+        )
+    finally:
+        _dispose_workpaper_repository()
+        monkeypatch.delenv("CIVICCOURT_WORKPAPER_DB_URL")
+        monkeypatch.delenv("CIVICCOURT_AUTH_TOKEN_ROLES")
+        monkeypatch.delenv("CIVICCOURT_STAFF_API_KEY")
+
+    for response in (post_response, get_response):
+        assert response.status_code == 503, response.text
+        detail = response.json()["detail"]
+        assert detail["message"] == "Townlight Courts workpaper persistence is unavailable."
+        assert "CIVICCOURT_WORKPAPER_DB_URL" in detail["fix"]
+
+
+def test_get_workpaper_invalid_id_returns_404_without_query(monkeypatch, tmp_path: Path) -> None:
+    db_path = tmp_path / "civiccourt-invalid-id.db"
+    monkeypatch.setenv("CIVICCOURT_WORKPAPER_DB_URL", f"sqlite+pysqlite:///{db_path.as_posix()}")
+    monkeypatch.setenv("CIVICCOURT_AUTH_TOKEN_ROLES", '{"reader-token": ["workpaper_reader"]}')
+    _dispose_workpaper_repository()
+
+    def _fail_if_called():
+        raise AssertionError("repository should not be queried for invalid IDs")
+
+    monkeypatch.setattr(court_main, "_get_workpaper_repository", _fail_if_called)
+    try:
+        for path, message in (
+            ("/api/v1/civiccourt/form-draft/not-a-uuid", "Court form draft record not found."),
+            ("/api/v1/civiccourt/form-draft/abc%00def", "Court form draft record not found."),
+            ("/api/v1/civiccourt/hearing-prep/not-a-uuid", "Hearing prep record not found."),
+            ("/api/v1/civiccourt/hearing-prep/abc%00def", "Hearing prep record not found."),
+        ):
+            response = client.get(path, headers=_auth_headers())
+            assert response.status_code == 404, (path, response.status_code, response.text)
+            assert response.json()["detail"]["message"] == message, (path, response.text)
+    finally:
+        _dispose_workpaper_repository()
+        monkeypatch.delenv("CIVICCOURT_WORKPAPER_DB_URL")
+        monkeypatch.delenv("CIVICCOURT_AUTH_TOKEN_ROLES")
+        if db_path.exists():
+            db_path.unlink()
 
 
 def test_repository_rejects_empty_db_url() -> None:
@@ -312,13 +373,19 @@ def test_dropped_table_returns_actionable_503(monkeypatch, tmp_path: Path) -> No
                 headers=_staff_headers(),
                 json={"case_id": "MC-100", "form_type": "summons", "fields": ["name"]},
             ),
-            client.get("/api/v1/civiccourt/form-draft/example", headers=_auth_headers()),
+            client.get(
+                "/api/v1/civiccourt/form-draft/00000000-0000-0000-0000-000000000000",
+                headers=_auth_headers(),
+            ),
             client.post(
                 "/api/v1/civiccourt/hearing-prep",
                 headers=_staff_headers(),
                 json={"case_id": "MC-100", "docket_items": ["Confirm interpreter"]},
             ),
-            client.get("/api/v1/civiccourt/hearing-prep/example", headers=_auth_headers()),
+            client.get(
+                "/api/v1/civiccourt/hearing-prep/00000000-0000-0000-0000-000000000000",
+                headers=_auth_headers(),
+            ),
         )
         for response in responses:
             assert response.status_code == 503, response.text
@@ -366,13 +433,19 @@ def test_all_persisted_routes_return_503_when_repository_raises(monkeypatch, exc
                 headers=_staff_headers(),
                 json={"case_id": "MC-100", "form_type": "summons", "fields": ["name"]},
             ),
-            client.get("/api/v1/civiccourt/form-draft/example", headers=_auth_headers()),
+            client.get(
+                "/api/v1/civiccourt/form-draft/00000000-0000-0000-0000-000000000000",
+                headers=_auth_headers(),
+            ),
             client.post(
                 "/api/v1/civiccourt/hearing-prep",
                 headers=_staff_headers(),
                 json={"case_id": "MC-100", "docket_items": ["Confirm interpreter"]},
             ),
-            client.get("/api/v1/civiccourt/hearing-prep/example", headers=_auth_headers()),
+            client.get(
+                "/api/v1/civiccourt/hearing-prep/00000000-0000-0000-0000-000000000000",
+                headers=_auth_headers(),
+            ),
         )
     finally:
         _dispose_workpaper_repository()
@@ -385,6 +458,38 @@ def test_all_persisted_routes_return_503_when_repository_raises(monkeypatch, exc
         detail = response.json()["detail"]
         assert detail["message"] == "Townlight Courts workpaper persistence is unavailable."
         assert "CIVICCOURT_WORKPAPER_DB_URL" in detail["fix"]
+
+
+def test_database_decode_error_is_not_reported_as_invalid_request_body(monkeypatch) -> None:
+    monkeypatch.setenv("CIVICCOURT_WORKPAPER_DB_URL", "sqlite+pysqlite:///:memory:")
+    monkeypatch.setenv("CIVICCOURT_AUTH_TOKEN_ROLES", '{"reader-token": ["workpaper_reader"]}')
+    monkeypatch.setenv("CIVICCOURT_STAFF_API_KEY", "staff-token")
+    _dispose_workpaper_repository()
+    decode_error = UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+    monkeypatch.setattr(
+        court_main, "_get_workpaper_repository", lambda: _FailingRepository(decode_error)
+    )
+    failing_client = TestClient(app, raise_server_exceptions=False)
+    try:
+        responses = (
+            failing_client.get(
+                "/api/v1/civiccourt/form-draft/00000000-0000-0000-0000-000000000000",
+                headers=_auth_headers(),
+            ),
+            failing_client.get(
+                "/api/v1/civiccourt/hearing-prep/00000000-0000-0000-0000-000000000000",
+                headers=_auth_headers(),
+            ),
+        )
+    finally:
+        _dispose_workpaper_repository()
+        monkeypatch.delenv("CIVICCOURT_WORKPAPER_DB_URL")
+        monkeypatch.delenv("CIVICCOURT_AUTH_TOKEN_ROLES")
+        monkeypatch.delenv("CIVICCOURT_STAFF_API_KEY")
+
+    for response in responses:
+        assert response.status_code == 500, response.text
+        assert "Request body must be valid UTF-8" not in response.text
 
 
 def test_repository_constructor_import_error_returns_503(monkeypatch) -> None:

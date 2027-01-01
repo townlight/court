@@ -36,7 +36,7 @@ def render_public_lookup_page() -> str:
     <h2>Architecture</h2>
     <p><strong>Clerk request</strong> -> Townlight Courts deterministic API -> Townlight Core foundation. Court CMS integrations are future isolated read-only adapters, not v0.1.2 write paths.</p>
   </section>
-  <p>Dependency: townlight-core==1.3.0.dev6. Retrieval auth: <code>CIVICCOURT_AUTH_TOKEN_ROLES</code>. Persisted POST staff key: <code>CIVICCOURT_STAFF_API_KEY</code>. Repo: <a href="https://github.com/townlight/court">townlight/court</a>.</p>
+  <p>Dependency: unreleased main uses townlight-core==1.3.0.dev6; released v0.1.2 used civiccore==0.4.0. Retrieval auth: <code>CIVICCOURT_AUTH_TOKEN_ROLES</code>. Persisted POST staff key: <code>CIVICCOURT_STAFF_API_KEY</code>. Repo: <a href="https://github.com/townlight/court">townlight/court</a>.</p>
 </main>
 </body>
 </html>
