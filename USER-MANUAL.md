@@ -15,11 +15,12 @@ Court clerks remain responsible for every form, citation, procedure answer, and 
 Install with:
 
 ```bash
+python -m pip install "git+https://github.com/townlight/core.git@90b54c3c56205173c70246b195e1f9bd1f5bd2a1"
 python -m pip install -e ".[dev]"
 python -m uvicorn civiccourt.main:app --host 127.0.0.1 --port 8143
 ```
 
-Runtime dependency: Townlight Core `townlight-core==1.3.0.dev6`.
+Runtime dependency: Townlight Core `townlight-core==1.3.0.dev6` (not on PyPI; install it from the pinned git commit first).
 
 Primary endpoints:
 
@@ -32,7 +33,7 @@ Primary endpoints:
 - `POST /api/v1/civiccourt/hearing-prep` - hearing preparation checklist.
 - `GET /api/v1/civiccourt/hearing-prep/{prep_id}` - persisted hearing prep retrieval when `CIVICCOURT_WORKPAPER_DB_URL` and `CIVICCOURT_AUTH_TOKEN_ROLES` are set.
 
-Persisted retrieval requires a bearer token configured through `CIVICCOURT_AUTH_TOKEN_ROLES`. Without the database variable, retrieval endpoints return actionable persistence guidance. Without the auth variable, retrieval endpoints return actionable auth guidance. When `CIVICCOURT_WORKPAPER_DB_URL` is configured, the two persisted POST routes also require the staff key (`X-CivicCourt-Staff-Key` matching `CIVICCOURT_STAFF_API_KEY`) with `X-CivicCourt-Role: staff`; without the database variable they remain stateless and public.
+Persisted retrieval requires a bearer token configured through `CIVICCOURT_AUTH_TOKEN_ROLES`. Without the database variable, retrieval endpoints return actionable persistence guidance. Without the auth variable, retrieval endpoints return actionable auth guidance. On unreleased `main`, when `CIVICCOURT_WORKPAPER_DB_URL` is configured, the two persisted POST routes also require the staff key (`X-CivicCourt-Staff-Key` matching `CIVICCOURT_STAFF_API_KEY`) with `X-CivicCourt-Role: staff`; without the database variable they remain stateless and public. Released `0.1.2` does not protect these persisted writes with a staff key.
 
 ## Agent-Ready Access (Unreleased `main`)
 
@@ -54,10 +55,12 @@ Unreleased `main` adds a published discovery surface for automated assistants an
 flowchart LR
   Client["Human visitor or agent client"] --> Discovery["Discovery: /robots.txt, /llms.txt, /api/v1/public/openapi.json"]
   Client --> Public["Public routes: /, /civiccourt, procedure-answer, search"]
-  Client --> AgentAPI["Operator controls + MCP: /api/v1/agent/*"]
+  Client --> AgentAPI["Operator controls: /api/v1/agent/policy, tokens, audit"]
+  Client --> MCP["MCP: /api/v1/agent/mcp (agent Bearer token)"]
   Discovery --> Policy["AgentAccessStore sidecar policy + rate limit"]
   Public --> Policy
   AgentAPI --> StaffKey["Staff key: CIVICCOURT_STAFF_API_KEY"]
+  MCP --> Policy
   Public --> Court["Townlight Courts API"]
   Court --> Core["Townlight Core 1.3.0.dev6"]
   Court --> DB["Optional workpaper DB"]

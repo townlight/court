@@ -14,8 +14,8 @@
       "arch": "any",
       "install_kind": "source",
       "signature_note": "Parked foundation package (not in the signed Windows 1.13.0.3 MSI); installed from source with pip.",
-      "silent_install": "python -m pip install -e \".[dev]\"",
-      "headless_bootstrap": "python -m pip install -e \".[dev]\""
+      "silent_install": "python -m pip install \"git+https://github.com/townlight/core.git@90b54c3c56205173c70246b195e1f9bd1f5bd2a1\" && python -m pip install -e \".[dev]\"",
+      "headless_bootstrap": "python -m pip install \"git+https://github.com/townlight/core.git@90b54c3c56205173c70246b195e1f9bd1f5bd2a1\" && python -m pip install -e \".[dev]\""
     }
   ],
   "health_endpoints": [

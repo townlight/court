@@ -19,7 +19,7 @@
     </marker>
   </defs>
   <rect width="1100" height="520" fill="url(#bg)"/>
-  <text x="55" y="62" class="text title">Townlight Courts v0.1.0</text>
+  <text x="55" y="62" class="text title">Townlight Courts v0.1.2</text>
   <text x="55" y="94" class="text body">Municipal court clerk document and procedure support</text>
   <rect x="55" y="140" width="240" height="120" class="box"/>
   <text x="83" y="180" class="text title">Court Clerk</text>
@@ -42,6 +42,6 @@
   <line x1="710" y1="165" x2="795" y2="157" class="arrow"/>
   <line x1="710" y1="252" x2="795" y2="306" class="arrow" stroke-dasharray="10 8"/>
   <rect x="55" y="340" width="655" height="110" class="hard"/>
-  <text x="85" y="382" class="text title">Hard v0.1.0 Boundaries</text>
+  <text x="85" y="382" class="text title">Hard v0.1.2 Boundaries</text>
   <text x="85" y="414" class="text body">No CMS replacement, e-filing, warrants, judicial decisions, legal advice, restricted-record exposure, or live LLM calls.</text>
 </svg>

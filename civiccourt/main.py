@@ -1,13 +1,17 @@
 """FastAPI runtime foundation for Townlight Courts."""
 
 import os
+from typing import Annotated, Any
 
 from townlight_core import __version__ as CIVICCORE_VERSION
 from townlight_core.auth import AuthenticatedPrincipal, authorize_bearer_roles, staff_key_gate
-from fastapi import Depends, FastAPI, Header, HTTPException, Response
+from sqlalchemy.exc import SQLAlchemyError
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from fastapi.responses import HTMLResponse
-from pydantic import BaseModel
+from fastapi.responses import HTMLResponse, JSONResponse
+from pydantic import AfterValidator, BaseModel
 
 from civiccourt import __version__
 from civiccourt.agent_ready import mount_court_agent_ready
@@ -60,23 +64,56 @@ SAMPLE_RECORDS = [
 ]
 
 
+def _sanitize_for_json(value: Any) -> Any:
+    if isinstance(value, str):
+        return value.encode("utf-8", errors="replace").decode("utf-8")
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    if isinstance(value, list):
+        return [_sanitize_for_json(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _sanitize_for_json(item) for key, item in value.items()}
+    return value
+
+
+@app.exception_handler(RequestValidationError)
+async def _validation_error_handler(
+    request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=422,
+        content={"detail": _sanitize_for_json(jsonable_encoder(exc.errors()))},
+    )
+
+
+def _require_utf8(value: str) -> str:
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise ValueError("Text must be valid UTF-8.") from exc
+    return value
+
+
+Utf8Text = Annotated[str, AfterValidator(_require_utf8)]
+
+
 class ProcedureQuestionRequest(BaseModel):
-    question: str
+    question: Utf8Text
 
 
 class FormDraftRequest(BaseModel):
-    case_id: str
-    form_type: str
-    fields: list[str]
+    case_id: Utf8Text
+    form_type: Utf8Text
+    fields: list[Utf8Text]
 
 
 class CourtSearchRequest(BaseModel):
-    query: str
+    query: Utf8Text
 
 
 class HearingPrepRequest(BaseModel):
-    case_id: str
-    docket_items: list[str]
+    case_id: Utf8Text
+    docket_items: list[Utf8Text]
 
 
 @app.get("/")
@@ -124,11 +161,14 @@ def form_draft(
     _staff: AuthenticatedPrincipal | None = Depends(_require_workpaper_staff),
 ) -> dict[str, object]:
     if _workpaper_database_url() is not None:
-        stored = _get_workpaper_repository().create_form(
-            case_id=request.case_id,
-            form_type=request.form_type,
-            fields=request.fields,
-        )
+        try:
+            stored = _get_workpaper_repository().create_form(
+                case_id=request.case_id,
+                form_type=request.form_type,
+                fields=request.fields,
+            )
+        except (SQLAlchemyError, OSError) as exc:
+            raise _workpaper_unavailable_503() from exc
         return _stored_form_response(stored)
 
     draft = draft_court_form(request.case_id, request.form_type, request.fields)
@@ -158,13 +198,14 @@ def get_form_draft(
         raise HTTPException(
             status_code=503,
             detail={
-                "message": "Townlight Courts persisted workpaper retrieval auth is not configured.",
-                "fix": (
-                    "Set CIVICCOURT_AUTH_TOKEN_ROLES before exposing persisted court form draft retrieval."
-                ),
+                "message": "Townlight Courts workpaper persistence is not configured.",
+                "fix": "Set CIVICCOURT_WORKPAPER_DB_URL to retrieve persisted court form draft records.",
             },
         )
-    stored = _get_workpaper_repository().get_form(form_id)
+    try:
+        stored = _get_workpaper_repository().get_form(form_id)
+    except (SQLAlchemyError, OSError) as exc:
+        raise _workpaper_unavailable_503() from exc
     if stored is None:
         raise HTTPException(
             status_code=404,
@@ -187,10 +228,13 @@ def hearing_prep(
     _staff: AuthenticatedPrincipal | None = Depends(_require_workpaper_staff),
 ) -> dict[str, object]:
     if _workpaper_database_url() is not None:
-        stored = _get_workpaper_repository().create_hearing_prep(
-            case_id=request.case_id,
-            docket_items=request.docket_items,
-        )
+        try:
+            stored = _get_workpaper_repository().create_hearing_prep(
+                case_id=request.case_id,
+                docket_items=request.docket_items,
+            )
+        except (SQLAlchemyError, OSError) as exc:
+            raise _workpaper_unavailable_503() from exc
         return _stored_hearing_prep_response(stored)
 
     prep = build_hearing_prep_checklist(request.case_id, request.docket_items)
@@ -212,7 +256,10 @@ def get_hearing_prep(
                 "fix": "Set CIVICCOURT_WORKPAPER_DB_URL to retrieve persisted hearing prep records.",
             },
         )
-    stored = _get_workpaper_repository().get_hearing_prep(prep_id)
+    try:
+        stored = _get_workpaper_repository().get_hearing_prep(prep_id)
+    except (SQLAlchemyError, OSError) as exc:
+        raise _workpaper_unavailable_503() from exc
     if stored is None:
         raise HTTPException(
             status_code=404,
@@ -225,7 +272,17 @@ def get_hearing_prep(
 
 
 def _workpaper_database_url() -> str | None:
-    return os.environ.get("CIVICCOURT_WORKPAPER_DB_URL")
+    return os.environ.get("CIVICCOURT_WORKPAPER_DB_URL", "").strip() or None
+
+
+def _workpaper_unavailable_503() -> HTTPException:
+    return HTTPException(
+        status_code=503,
+        detail={
+            "message": "Townlight Courts workpaper persistence is unavailable.",
+            "fix": "Check CIVICCOURT_WORKPAPER_DB_URL and database connectivity, then retry.",
+        },
+    )
 
 
 def _get_workpaper_repository() -> CourtWorkpaperRepository:
@@ -235,8 +292,12 @@ def _get_workpaper_repository() -> CourtWorkpaperRepository:
         raise RuntimeError("CIVICCOURT_WORKPAPER_DB_URL is not configured.")
     if _workpaper_repository is None or db_url != _workpaper_db_url:
         _dispose_workpaper_repository()
+        try:
+            repository = CourtWorkpaperRepository(db_url=db_url)
+        except (SQLAlchemyError, ImportError, ValueError, OSError) as exc:
+            raise _workpaper_unavailable_503() from exc
+        _workpaper_repository = repository
         _workpaper_db_url = db_url
-        _workpaper_repository = CourtWorkpaperRepository(db_url=db_url)
     return _workpaper_repository
 
 

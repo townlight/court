@@ -143,3 +143,124 @@ def test_get_hearing_prep_missing_id_returns_actionable_404(monkeypatch, tmp_pat
     assert detail["message"] == "Hearing prep record not found."
     assert "POST /api/v1/civiccourt/hearing-prep" in detail["fix"]
     db_path.unlink()
+
+
+def test_get_hearing_prep_requires_bearer_token_and_allowed_role(monkeypatch, tmp_path: Path) -> None:
+    db_path = tmp_path / "civiccourt-hearing-auth.db"
+    monkeypatch.setenv("CIVICCOURT_WORKPAPER_DB_URL", f"sqlite+pysqlite:///{db_path.as_posix()}")
+    monkeypatch.setenv(
+        "CIVICCOURT_AUTH_TOKEN_ROLES",
+        '{"reader-token": ["workpaper_reader"], "viewer-token": ["viewer"]}',
+    )
+    monkeypatch.setenv("CIVICCOURT_STAFF_API_KEY", "staff-token")
+    _dispose_workpaper_repository()
+
+    created_prep = client.post(
+        "/api/v1/civiccourt/hearing-prep",
+        headers=_staff_headers(),
+        json={"case_id": "MC-100", "docket_items": ["Confirm interpreter"]},
+    )
+    prep_id = created_prep.json()["prep_id"]
+    missing = client.get(f"/api/v1/civiccourt/hearing-prep/{prep_id}")
+    wrong_role = client.get(
+        f"/api/v1/civiccourt/hearing-prep/{prep_id}",
+        headers=_auth_headers("viewer-token"),
+    )
+
+    _dispose_workpaper_repository()
+    monkeypatch.delenv("CIVICCOURT_WORKPAPER_DB_URL")
+    monkeypatch.delenv("CIVICCOURT_AUTH_TOKEN_ROLES")
+    monkeypatch.delenv("CIVICCOURT_STAFF_API_KEY")
+
+    assert missing.status_code == 401
+    assert missing.json()["detail"]["message"] == "Bearer token required."
+    assert wrong_role.status_code == 403
+    assert wrong_role.json()["detail"]["message"] == "Bearer token lacks an allowed role."
+    db_path.unlink()
+
+
+def test_get_form_requires_allowed_role(monkeypatch, tmp_path: Path) -> None:
+    db_path = tmp_path / "civiccourt-form-auth.db"
+    monkeypatch.setenv("CIVICCOURT_WORKPAPER_DB_URL", f"sqlite+pysqlite:///{db_path.as_posix()}")
+    monkeypatch.setenv(
+        "CIVICCOURT_AUTH_TOKEN_ROLES",
+        '{"reader-token": ["workpaper_reader"], "viewer-token": ["viewer"]}',
+    )
+    monkeypatch.setenv("CIVICCOURT_STAFF_API_KEY", "staff-token")
+    _dispose_workpaper_repository()
+
+    created_form = client.post(
+        "/api/v1/civiccourt/form-draft",
+        headers=_staff_headers(),
+        json={"case_id": "MC-100", "form_type": "summons", "fields": ["name"]},
+    )
+    form_id = created_form.json()["form_id"]
+    wrong_role = client.get(
+        f"/api/v1/civiccourt/form-draft/{form_id}",
+        headers=_auth_headers("viewer-token"),
+    )
+
+    _dispose_workpaper_repository()
+    monkeypatch.delenv("CIVICCOURT_WORKPAPER_DB_URL")
+    monkeypatch.delenv("CIVICCOURT_AUTH_TOKEN_ROLES")
+    monkeypatch.delenv("CIVICCOURT_STAFF_API_KEY")
+
+    assert wrong_role.status_code == 403
+    assert wrong_role.json()["detail"]["message"] == "Bearer token lacks an allowed role."
+    db_path.unlink()
+
+
+def test_empty_workpaper_db_url_is_treated_as_unset(monkeypatch) -> None:
+    monkeypatch.setenv("CIVICCOURT_WORKPAPER_DB_URL", "")
+    monkeypatch.setenv("CIVICCOURT_STAFF_API_KEY", "staff-token")
+    monkeypatch.setenv("CIVICCOURT_AUTH_TOKEN_ROLES", '{"reader-token": ["workpaper_reader"]}')
+    _dispose_workpaper_repository()
+
+    stateless = client.post(
+        "/api/v1/civiccourt/form-draft",
+        json={"case_id": "MC-100", "form_type": "summons", "fields": ["name"]},
+    )
+    form_get = client.get("/api/v1/civiccourt/form-draft/example", headers=_auth_headers())
+    prep_get = client.get("/api/v1/civiccourt/hearing-prep/example", headers=_auth_headers())
+
+    _dispose_workpaper_repository()
+    monkeypatch.delenv("CIVICCOURT_WORKPAPER_DB_URL")
+    monkeypatch.delenv("CIVICCOURT_AUTH_TOKEN_ROLES")
+    monkeypatch.delenv("CIVICCOURT_STAFF_API_KEY")
+
+    assert stateless.status_code == 200
+    assert stateless.json()["form_id"] is None
+    for response in (form_get, prep_get):
+        assert response.status_code == 503
+        detail = response.json()["detail"]
+        assert detail["message"] == "Townlight Courts workpaper persistence is not configured."
+        assert "Set CIVICCOURT_WORKPAPER_DB_URL" in detail["fix"]
+
+
+def test_bad_workpaper_db_url_returns_actionable_503(monkeypatch) -> None:
+    monkeypatch.setenv("CIVICCOURT_WORKPAPER_DB_URL", "not-a-valid-database-url")
+    monkeypatch.setenv("CIVICCOURT_STAFF_API_KEY", "staff-token")
+    monkeypatch.setenv("CIVICCOURT_AUTH_TOKEN_ROLES", '{"reader-token": ["workpaper_reader"]}')
+    _dispose_workpaper_repository()
+
+    try:
+        post_response = client.post(
+            "/api/v1/civiccourt/form-draft",
+            headers=_staff_headers(),
+            json={"case_id": "MC-100", "form_type": "summons", "fields": ["name"]},
+        )
+        get_response = client.get(
+            "/api/v1/civiccourt/hearing-prep/example",
+            headers=_auth_headers(),
+        )
+    finally:
+        _dispose_workpaper_repository()
+        monkeypatch.delenv("CIVICCOURT_WORKPAPER_DB_URL")
+        monkeypatch.delenv("CIVICCOURT_AUTH_TOKEN_ROLES")
+        monkeypatch.delenv("CIVICCOURT_STAFF_API_KEY")
+
+    for response in (post_response, get_response):
+        assert response.status_code == 503
+        detail = response.json()["detail"]
+        assert detail["message"] == "Townlight Courts workpaper persistence is unavailable."
+        assert "CIVICCOURT_WORKPAPER_DB_URL" in detail["fix"]

@@ -14,21 +14,22 @@ Available in v0.1.2
 - Restricted-record-aware sample search that keeps sealed and juvenile matters out of public results.
 - Optional database-backed court form and hearing-prep workpaper records via CIVICCOURT_WORKPAPER_DB_URL.
 - Bearer-token protection for persisted form and hearing-prep retrieval via CIVICCOURT_AUTH_TOKEN_ROLES.
-- Staff-key protection (CIVICCOURT_STAFF_API_KEY, X-CivicCourt-Staff-Key, X-CivicCourt-Role: staff) for persisted form and hearing-prep POST routes when CIVICCOURT_WORKPAPER_DB_URL is configured.
+- Unreleased main only (not in released 0.1.2): staff-key protection (CIVICCOURT_STAFF_API_KEY, X-CivicCourt-Staff-Key, X-CivicCourt-Role: staff) for persisted form and hearing-prep POST routes when CIVICCOURT_WORKPAPER_DB_URL is configured; released 0.1.2 does not protect these writes with a staff key.
 - ForkCommons Agent-Ready Standard v1.0 discovery and policy surface on unreleased main (/robots.txt, /llms.txt, /api/v1/public/openapi.json, /api/v1/agent/*); the released 0.1.2 package is Level 0 and unreleased main is Level 3. See docs/AGENT-API.md and docs/llms.txt.
 - FastAPI runtime with health, public landing page, deterministic endpoints, docs, tests, browser QA, and release gates.
 
 Not shipped yet
 
 - Court CMS write-back, e-filing, warrants, judicial decisions, legal advice, live LLM calls, or live court CMS connector runtime.
-- Staff SSO, clerk approval queues, and official filing workflows. v0.1.2 protects persisted retrieval with bearer roles and persisted POST routes with a staff key when the database is configured; later releases will expand workflow auth.
+- Staff SSO, clerk approval queues, and official filing workflows. v0.1.2 protects persisted retrieval with bearer roles; unreleased main adds staff-key protection for persisted POST routes when the database is configured (released 0.1.2 does not protect these writes with a staff key); later releases will expand workflow auth.
 
 Install
 
+    python -m pip install "git+https://github.com/townlight/core.git@90b54c3c56205173c70246b195e1f9bd1f5bd2a1"
     python -m pip install -e ".[dev]"
     python -m uvicorn civiccourt.main:app --host 127.0.0.1 --port 8143
 
-Townlight Courts v0.1.2 is pinned to Townlight Core townlight-core==1.3.0.dev6.
+Townlight Courts v0.1.2 is pinned to Townlight Core townlight-core==1.3.0.dev6. Townlight Core is not on PyPI, so install it from the pinned git commit first.
 
 API Surface
 
@@ -59,7 +60,7 @@ Set CIVICCOURT_AUTH_TOKEN_ROLES to a JSON object that maps bearer tokens to role
 
 Without the database variable, Townlight Courts remains deterministic and stateless. Without the auth variable, persisted retrieval endpoints return actionable 503 responses that name the missing auth configuration. With auth configured, anonymous callers receive 401 and callers without an allowed role receive 403.
 
-When CIVICCOURT_WORKPAPER_DB_URL is configured, the two persisted POST routes (POST /api/v1/civiccourt/form-draft and POST /api/v1/civiccourt/hearing-prep) require the staff key (X-CivicCourt-Staff-Key matching CIVICCOURT_STAFF_API_KEY) with X-CivicCourt-Role: staff; an unconfigured staff key returns 503, and a missing/wrong role or key returns 403. Without the database variable, the POST routes remain stateless and public.
+On unreleased main, when CIVICCOURT_WORKPAPER_DB_URL is configured, the two persisted POST routes (POST /api/v1/civiccourt/form-draft and POST /api/v1/civiccourt/hearing-prep) require the staff key (X-CivicCourt-Staff-Key matching CIVICCOURT_STAFF_API_KEY) with X-CivicCourt-Role: staff; an unconfigured staff key returns 503, and a missing/wrong role or key returns 403. Without the database variable, the POST routes remain stateless and public. Released 0.1.2 does not protect these persisted writes with a staff key.
 
 Agent-Ready Standard v1.0
 

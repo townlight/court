@@ -14,7 +14,9 @@ License note: versions already released keep the license they shipped with (AGPL
 ### Changed
 
 - Bumped the Townlight Core pin to `townlight-core==1.3.0.dev6` and raised the FastAPI lower bound to `fastapi>=0.135.0,<1.0.0`.
-- Hardened Agent-Ready middleware to strip odd `root_path` values literally so the public OFF switch and rate limit stay fail-closed.
+- Hardened Agent-Ready middleware to strip odd `root_path` values literally and enforce the public OFF switch and rate limit on every public agent route, including newline-prefixed `root_path` values.
+- Treated an empty `CIVICCOURT_WORKPAPER_DB_URL` as unset, returned actionable `503` responses for unreachable persistence, and rejected invalid UTF-8 text with `422` on POST routes.
+- Documented the source install with the pinned Townlight Core git commit first, and clarified that staff-key protection for persisted POST routes is on unreleased `main` only (released `0.1.2` does not protect those writes).
 - Updated README, user manual, architecture, landing page, public UI, and CI for the Agent-Ready surface, pinned GitHub Actions, and the current Windows 1.13.0.3 suite boundary.
 - Replaced the unresolved `civiccore==0.4.0` package dependency with the published CivicCore v0.4.0 release wheel so fresh installs do not rely on a hidden CI preinstall step.
 - Updated release verification to prefer `python3` before `python` and removed the WindowsApps fallback from the WSL/Ubuntu release path.
