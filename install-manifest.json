@@ -14,8 +14,8 @@
       "arch": "any",
       "install_kind": "source",
       "signature_note": "Parked foundation package (not in the signed Windows 1.13.0.3 MSI); installed from source with pip.",
-      "silent_install": "python -m pip install \"townlight-core @ git+https://github.com/townlight/core.git@90b54c3c56205173c70246b195e1f9bd1f5bd2a1\" -e \".[dev]\"",
-      "headless_bootstrap": "python -m pip install \"townlight-core @ git+https://github.com/townlight/core.git@90b54c3c56205173c70246b195e1f9bd1f5bd2a1\" -e \".[dev]\""
+      "silent_install": "python -m pip install \"townlight-core @ git+https://github.com/townlight/core.git@f55f4f5db382265e22aeda0d3dc0672a2af0e509\" -e \".[dev]\"",
+      "headless_bootstrap": "python -m pip install \"townlight-core @ git+https://github.com/townlight/core.git@f55f4f5db382265e22aeda0d3dc0672a2af0e509\" -e \".[dev]\""
     }
   ],
   "health_endpoints": [

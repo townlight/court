@@ -2,14 +2,14 @@
 
 # Townlight Courts Architecture
 
-Unreleased `main` (Townlight Courts 0.1.2) is a deterministic FastAPI module over Townlight Core (`townlight-core==1.3.0.dev6`); the released `v0.1.2` wheel was built against `civiccore==0.4.0`. It provides municipal court clerk support while explicitly avoiding case-management-system replacement and high-risk decision surfaces.
+Unreleased `main` (Townlight Courts 0.1.2) is a deterministic FastAPI module over Townlight Core (`townlight-core==1.3.0.dev7`); the released `v0.1.2` wheel was built against `civiccore==0.4.0`. It provides municipal court clerk support while explicitly avoiding case-management-system replacement and high-risk decision surfaces.
 
 ![Townlight Courts architecture](architecture-civiccourt.svg)
 
 ```mermaid
 flowchart LR
   Clerk["Court clerk"] --> API["Townlight Courts FastAPI runtime"]
-  API --> Core["Townlight Core 1.3.0.dev6"]
+  API --> Core["Townlight Core 1.3.0.dev7"]
   API --> Workpapers["Optional persisted form and hearing-prep workpapers"]
   API --> AgentReady["Agent-Ready discovery, policy, MCP, and audit"]
   API -. excluded .-> CMS["Court CMS, e-filing, warrants, judicial decisions"]
@@ -43,7 +43,7 @@ flowchart LR
   Public --> Court["Townlight Courts API"]
   Workpapers --> Court
   Workpapers --> DB["Optional workpaper DB"]
-  Court --> Core["Townlight Core 1.3.0.dev6"]
+  Court --> Core["Townlight Core 1.3.0.dev7"]
 ```
 
 - Discovery: `/robots.txt`, `/llms.txt`, `/api/v1/public/openapi.json`.

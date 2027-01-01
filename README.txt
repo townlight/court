@@ -25,11 +25,11 @@ Not shipped yet
 
 Install
 
-    python -m pip install "git+https://github.com/townlight/core.git@90b54c3c56205173c70246b195e1f9bd1f5bd2a1"
+    python -m pip install "git+https://github.com/townlight/core.git@f55f4f5db382265e22aeda0d3dc0672a2af0e509"
     python -m pip install -e ".[dev]"
     python -m uvicorn civiccourt.main:app --host 127.0.0.1 --port 8143
 
-Unreleased main is pinned to Townlight Core townlight-core==1.3.0.dev6; the released v0.1.2 wheel was built against civiccore==0.4.0. Townlight Core is not on PyPI, so install it from the pinned git commit first.
+Unreleased main is pinned to Townlight Core townlight-core==1.3.0.dev7; the released v0.1.2 wheel was built against civiccore==0.4.0. Townlight Core is not on PyPI, so install it from the pinned git commit first.
 
 API Surface
 

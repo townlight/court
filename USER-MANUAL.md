@@ -15,12 +15,12 @@ Court clerks remain responsible for every form, citation, procedure answer, and 
 Install with:
 
 ```bash
-python -m pip install "git+https://github.com/townlight/core.git@90b54c3c56205173c70246b195e1f9bd1f5bd2a1"
+python -m pip install "git+https://github.com/townlight/core.git@f55f4f5db382265e22aeda0d3dc0672a2af0e509"
 python -m pip install -e ".[dev]"
 python -m uvicorn civiccourt.main:app --host 127.0.0.1 --port 8143
 ```
 
-Runtime dependency on unreleased `main`: Townlight Core `townlight-core==1.3.0.dev6` (not on PyPI; install it from the pinned git commit first). The released `v0.1.2` wheel was built against `civiccore==0.4.0`.
+Runtime dependency on unreleased `main`: Townlight Core `townlight-core==1.3.0.dev7` (not on PyPI; install it from the pinned git commit first). The released `v0.1.2` wheel was built against `civiccore==0.4.0`.
 
 Primary endpoints:
 
@@ -69,7 +69,7 @@ flowchart LR
   Public --> Court["Townlight Courts API"]
   Workpapers --> Court
   Workpapers --> DB["Optional workpaper DB"]
-  Court --> Core["Townlight Core 1.3.0.dev6"]
+  Court --> Core["Townlight Core 1.3.0.dev7"]
 ```
 
 ## Architecture
@@ -79,7 +79,7 @@ flowchart LR
 ```mermaid
 flowchart LR
   Clerk["Court clerk"] --> API["Townlight Courts FastAPI runtime"]
-  API --> Core["Townlight Core 1.3.0.dev6"]
+  API --> Core["Townlight Core 1.3.0.dev7"]
   API --> Workpapers["Optional persisted form and hearing-prep workpapers"]
   API --> AgentReady["Agent-Ready discovery, policy, MCP, and audit"]
   API -. excluded .-> CMS["Court CMS, e-filing, warrants, judicial decisions"]
