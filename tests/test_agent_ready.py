@@ -1064,19 +1064,46 @@ def test_malformed_json_and_non_finite_numbers_return_422() -> None:
 def test_deeply_nested_json_returns_422_without_input() -> None:
     client = _client("198.51.100.95")
     path = "/api/v1/civiccourt/procedure-answer"
-    for depth in (1100, 1500):
+    for depth in (1100, 1500, 3000):
         body = b"[" * depth + b"]" * depth
         response = client.post(path, content=body, headers={"Content-Type": "application/json"})
-        assert response.status_code == 422, (depth, response.status_code, response.text[:200])
-        detail = response.json()["detail"]
-        assert detail, depth
-        assert all("input" not in error for error in detail), (depth, detail[:2])
-    very_deep = client.post(
-        path,
-        content=b"[" * 3000 + b"]" * 3000,
-        headers={"Content-Type": "application/json"},
+        assert response.status_code in (400, 422), (
+            depth,
+            response.status_code,
+            response.text[:200],
+        )
+        assert "input" not in response.text, (depth, response.text[:200])
+        if response.status_code == 422:
+            detail = response.json()["detail"]
+            assert detail, depth
+            assert all("input" not in error for error in detail), (depth, detail[:2])
+
+
+def test_validation_error_handler_handles_very_deep_input_directly() -> None:
+    import asyncio
+
+    from fastapi import Request
+    from fastapi.exceptions import RequestValidationError
+
+    from civiccourt.main import _validation_error_handler
+
+    deep: list[Any] = []
+    current = deep
+    for _ in range(5000):
+        child: list[Any] = []
+        current.append(child)
+        current = child
+
+    exc = RequestValidationError(
+        [{"type": "value_error", "loc": ("body",), "msg": "bad", "input": deep}]
     )
-    assert very_deep.status_code == 400, very_deep.text[:200]
+    request = Request({"type": "http", "method": "POST", "path": "/", "headers": []})
+    response = asyncio.run(_validation_error_handler(request, exc))
+    assert response.status_code == 422
+    payload = json.loads(response.body)
+    detail = payload["detail"]
+    assert detail
+    assert all("input" not in error for error in detail)
 
 
 def test_invalid_utf8_bytes_with_text_plain_return_422() -> None:

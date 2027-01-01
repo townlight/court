@@ -309,6 +309,10 @@ def test_get_workpaper_invalid_id_returns_404_without_query(monkeypatch, tmp_pat
     monkeypatch.setenv("CIVICCOURT_AUTH_TOKEN_ROLES", '{"reader-token": ["workpaper_reader"]}')
     _dispose_workpaper_repository()
 
+    def _fail_if_called():
+        raise AssertionError("repository should not be queried for invalid IDs")
+
+    monkeypatch.setattr(court_main, "_get_workpaper_repository", _fail_if_called)
     try:
         for path, message in (
             ("/api/v1/civiccourt/form-draft/not-a-uuid", "Court form draft record not found."),
@@ -454,6 +458,38 @@ def test_all_persisted_routes_return_503_when_repository_raises(monkeypatch, exc
         detail = response.json()["detail"]
         assert detail["message"] == "Townlight Courts workpaper persistence is unavailable."
         assert "CIVICCOURT_WORKPAPER_DB_URL" in detail["fix"]
+
+
+def test_database_decode_error_is_not_reported_as_invalid_request_body(monkeypatch) -> None:
+    monkeypatch.setenv("CIVICCOURT_WORKPAPER_DB_URL", "sqlite+pysqlite:///:memory:")
+    monkeypatch.setenv("CIVICCOURT_AUTH_TOKEN_ROLES", '{"reader-token": ["workpaper_reader"]}')
+    monkeypatch.setenv("CIVICCOURT_STAFF_API_KEY", "staff-token")
+    _dispose_workpaper_repository()
+    decode_error = UnicodeDecodeError("utf-8", b"\xff", 0, 1, "invalid start byte")
+    monkeypatch.setattr(
+        court_main, "_get_workpaper_repository", lambda: _FailingRepository(decode_error)
+    )
+    failing_client = TestClient(app, raise_server_exceptions=False)
+    try:
+        responses = (
+            failing_client.get(
+                "/api/v1/civiccourt/form-draft/00000000-0000-0000-0000-000000000000",
+                headers=_auth_headers(),
+            ),
+            failing_client.get(
+                "/api/v1/civiccourt/hearing-prep/00000000-0000-0000-0000-000000000000",
+                headers=_auth_headers(),
+            ),
+        )
+    finally:
+        _dispose_workpaper_repository()
+        monkeypatch.delenv("CIVICCOURT_WORKPAPER_DB_URL")
+        monkeypatch.delenv("CIVICCOURT_AUTH_TOKEN_ROLES")
+        monkeypatch.delenv("CIVICCOURT_STAFF_API_KEY")
+
+    for response in responses:
+        assert response.status_code == 500, response.text
+        assert "Request body must be valid UTF-8" not in response.text
 
 
 def test_repository_constructor_import_error_returns_503(monkeypatch) -> None:
